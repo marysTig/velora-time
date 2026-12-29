@@ -1,9 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ArrowRight, Pause, Play, Menu, X, Gem, Clock3, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import logo from "@/assets/velora-logo.png.asset.json";
-import film from "@/assets/velora-film.mp4.asset.json";
 import watch from "@/assets/velora-watch.jpg.asset.json";
 
 export const Route = createFileRoute("/")({
@@ -38,10 +36,11 @@ function Index() {
     <main>
       <div className="announcement">LE TEMPS PASSE. L’ÉLÉGANCE RESTE.</div>
       <header className="header">
-        <a href="#" className="brand" aria-label="Velora, accueil"><img src={logo.url} width="90" height="90" alt="Velora" fetchPriority="high" /><span>VELORA<small>L’ÉLÉGANCE À CHAQUE SECONDE</small></span></a>
+        <a href="#" className="brand" aria-label="Velora, accueil"><img src="/VELORA.png" width="90" height="90" alt="Velora" fetchPriority="high" /><span>VELORA<small>L’ÉLÉGANCE À CHAQUE SECONDE</small></span></a>
         <nav className={menu ? "navigation is-open" : "navigation"} aria-label="Navigation principale">
           <a href="#collection" onClick={() => setMenu(false)}>La collection</a>
           <a href="#maison" onClick={() => setMenu(false)}>L’esprit Velora</a>
+          <Link to="/upload" onClick={() => setMenu(false)}>Studio média</Link>
           <button onClick={() => { setContact(true); setMenu(false); }}>Nous contacter</button>
         </nav>
         <button className="header-order" onClick={() => setContact(true)}>Trouver ma montre <ArrowUpRight size={16} /></button>
@@ -50,7 +49,7 @@ function Index() {
 
       <section className="hero" aria-labelledby="hero-title">
         <div className="film-background">
-          <video ref={video} src={film.url} poster={watch.url} muted loop playsInline preload="auto" aria-label="Présentation de la montre Velora" />
+          <video ref={video} src="/document_5841629738489094896.mp4" poster={watch.url} muted loop playsInline preload="auto" aria-label="Présentation de la montre Velora" />
         </div>
         <div className="hero-shade" />
         <div className="hero-content">
