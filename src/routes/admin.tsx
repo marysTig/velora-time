@@ -1,8 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
+  ImagePlus,
+  Loader2,
   Lock,
   LogOut,
   PackagePlus,
@@ -12,6 +14,7 @@ import {
   Truck,
   X,
 } from "lucide-react";
+import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
   ALGERIA_WILAYAS,
   DEFAULT_DELIVERY_SETTINGS,
@@ -52,6 +55,10 @@ function AdminPage() {
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  const [imageDragging, setImageDragging] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [productNotice, setProductNotice] = useState<string | null>(null);
 
   // Delivery state
@@ -112,6 +119,33 @@ function AdminPage() {
     setPrice("");
     setDescription("");
     setImageUrl("");
+    setImageError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function handleProductImageFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const file = Array.from(fileList).find((f) => f.type.startsWith("image/"));
+    if (!file) {
+      setImageError("Veuillez sélectionner un fichier image.");
+      return;
+    }
+
+    setImageError(null);
+    setImageUploading(true);
+    try {
+      const uploaded = await uploadToCloudinary(file);
+      setImageUrl(uploaded.secureUrl);
+    } catch (err) {
+      setImageError(
+        err instanceof Error
+          ? err.message
+          : "Échec de l’envoi de l’image vers Cloudinary.",
+      );
+    } finally {
+      setImageUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   }
 
   function handleSaveProduct(e: React.FormEvent) {
@@ -392,8 +426,82 @@ function AdminPage() {
                     htmlFor="product-image"
                     className="block text-[10px] tracking-[2px] text-primary mb-2"
                   >
-                    URL DE L’IMAGE (OPTIONNEL)
+                    IMAGE DU PRODUIT (GLISSER-DÉPOSER OU URL)
                   </label>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    onClick={() =>
+                      !imageUploading && fileInputRef.current?.click()
+                    }
+                    onKeyDown={(e) => {
+                      if (
+                        (e.key === "Enter" || e.key === " ") &&
+                        !imageUploading
+                      ) {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setImageDragging(true);
+                    }}
+                    onDragLeave={() => setImageDragging(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setImageDragging(false);
+                      void handleProductImageFiles(e.dataTransfer.files);
+                    }}
+                    className={`border p-5 text-center transition-colors cursor-pointer mb-3 ${
+                      imageDragging
+                        ? "border-primary bg-secondary"
+                        : "border-border bg-background hover:border-primary/60"
+                    }`}
+                  >
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        void handleProductImageFiles(e.target.files)
+                      }
+                    />
+                    {imageUrl ? (
+                      <div className="space-y-2">
+                        <img
+                          src={imageUrl}
+                          alt="Aperçu du produit"
+                          className="mx-auto max-h-40 w-full object-cover"
+                        />
+                        <p className="text-[11px] text-primary">
+                          Glissez une nouvelle image ou cliquez pour remplacer
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 py-2">
+                        {imageUploading ? (
+                          <Loader2
+                            size={20}
+                            className="animate-spin text-primary"
+                          />
+                        ) : (
+                          <ImagePlus size={20} className="text-primary" />
+                        )}
+                        <span className="text-xs text-foreground">
+                          {imageUploading
+                            ? "Envoi vers Cloudinary…"
+                            : "Glissez une image ici ou cliquez pour choisir"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  {imageError && (
+                    <p role="alert" className="mb-2 text-xs text-red-400">
+                      {imageError}
+                    </p>
+                  )}
                   <input
                     id="product-image"
                     type="url"
