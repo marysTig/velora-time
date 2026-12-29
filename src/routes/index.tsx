@@ -38,7 +38,7 @@ function Index() {
     <main>
       <div className="announcement">LE TEMPS PASSE. L’ÉLÉGANCE RESTE.</div>
       <header className="header">
-        <a href="#" className="brand" aria-label="Velora, accueil"><img src={logo.url} width="90" height="90" alt="Velora" fetchPriority="high" /><span>VELORA<small>L’ART DE PORTER LE TEMPS</small></span></a>
+        <a href="#" className="brand" aria-label="Velora, accueil"><img src={logo.url} width="90" height="90" alt="Velora" fetchPriority="high" /><span>VELORA<small>L’ÉLÉGANCE À CHAQUE SECONDE</small></span></a>
         <nav className={menu ? "navigation is-open" : "navigation"} aria-label="Navigation principale">
           <a href="#collection" onClick={() => setMenu(false)}>La collection</a>
           <a href="#maison" onClick={() => setMenu(false)}>L’esprit Velora</a>
