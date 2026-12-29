@@ -81,12 +81,12 @@ function Index() {
 
       <section id="collection" className="collection section-wrap">
         <div className="section-heading"><div><div className="eyebrow">LA SÉLECTION VELORA</div><h2>Votre temps.<br /><em>Votre signature.</em></h2></div><p>Une présence discrète. Un style qui s’affirme.<br />Découvrez la montre qui vous ressemble.</p></div>
-        <div className="featured-watch">
-          <div className="watch-picture"><img src={watch.url} alt="Montre présentée dans la vidéo Velora, cadran noir et bracelet métallique" width="464" height="832" loading="lazy" /><span>EN LUMIÈRE</span></div>
-          <div className="watch-copy"><div className="eyebrow">LE SENS DU DÉTAIL</div><h3>Le caractère.<br />Sans compromis.</h3><p>Un cadran sombre, des reflets subtils et une silhouette qui attire le regard. Une nouvelle façon de marquer votre temps.</p><div className="watch-details"><span>CADRAN NOIR</span><span>BRACELET MÉTALLIQUE</span></div><button className="outline-button" onClick={() => setContact(true)}>Découvrir cette montre <ArrowUpRight size={17} /></button><small>Prix et disponibilité sur demande.</small></div>
-        </div>
-        {products.length > 0 && (
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {products.length === 0 ? (
+          <div className="border border-border bg-card p-12 text-center text-xs text-muted-foreground">
+            La collection est en cours de préparation. Aucun produit n’a encore été publié.
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((product) => (
               <article key={product.id} className="border border-border bg-card flex flex-col">
                 <div className="aspect-4/3 overflow-hidden bg-black">
