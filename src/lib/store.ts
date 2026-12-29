@@ -12,10 +12,16 @@ export interface Product {
   createdAt: string;
 }
 
+export interface WilayaDeliveryRate {
+  homePrice: number;
+  officePrice: number;
+  free: boolean;
+}
+
 export interface DeliverySettings {
-  homeDeliveryPrice: number;
-  officeDeliveryPrice: number;
-  freeDeliveryWilayas: string[];
+  defaultHomePrice: number;
+  defaultOfficePrice: number;
+  wilayaRates: Record<string, WilayaDeliveryRate>;
 }
 
 export const ALGERIA_WILAYAS: Wilaya[] = [
@@ -82,10 +88,27 @@ export const ALGERIA_WILAYAS: Wilaya[] = [
 const PRODUCTS_STORAGE_KEY = "velora_products";
 const DELIVERY_STORAGE_KEY = "velora_delivery_settings";
 
+export function buildDefaultWilayaRates(
+  homePrice = 600,
+  officePrice = 400,
+  freeCodes: string[] = [],
+): Record<string, WilayaDeliveryRate> {
+  const freeSet = new Set(freeCodes);
+  const rates: Record<string, WilayaDeliveryRate> = {};
+  for (const w of ALGERIA_WILAYAS) {
+    rates[w.code] = {
+      homePrice,
+      officePrice,
+      free: freeSet.has(w.code),
+    };
+  }
+  return rates;
+}
+
 export const DEFAULT_DELIVERY_SETTINGS: DeliverySettings = {
-  homeDeliveryPrice: 600,
-  officeDeliveryPrice: 400,
-  freeDeliveryWilayas: [],
+  defaultHomePrice: 600,
+  defaultOfficePrice: 400,
+  wilayaRates: buildDefaultWilayaRates(600, 400),
 };
 
 export function loadProducts(): Product[] {
@@ -114,19 +137,55 @@ export function loadDeliverySettings(): DeliverySettings {
   try {
     const raw = localStorage.getItem(DELIVERY_STORAGE_KEY);
     if (!raw) return DEFAULT_DELIVERY_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<DeliverySettings>;
-    return {
-      homeDeliveryPrice:
-        typeof parsed.homeDeliveryPrice === "number"
+    const parsed = JSON.parse(raw) as Partial<DeliverySettings> & {
+      homeDeliveryPrice?: number;
+      officeDeliveryPrice?: number;
+      freeDeliveryWilayas?: string[];
+    };
+
+    const defaultHomePrice =
+      typeof parsed.defaultHomePrice === "number"
+        ? parsed.defaultHomePrice
+        : typeof parsed.homeDeliveryPrice === "number"
           ? parsed.homeDeliveryPrice
-          : DEFAULT_DELIVERY_SETTINGS.homeDeliveryPrice,
-      officeDeliveryPrice:
-        typeof parsed.officeDeliveryPrice === "number"
+          : DEFAULT_DELIVERY_SETTINGS.defaultHomePrice;
+
+    const defaultOfficePrice =
+      typeof parsed.defaultOfficePrice === "number"
+        ? parsed.defaultOfficePrice
+        : typeof parsed.officeDeliveryPrice === "number"
           ? parsed.officeDeliveryPrice
-          : DEFAULT_DELIVERY_SETTINGS.officeDeliveryPrice,
-      freeDeliveryWilayas: Array.isArray(parsed.freeDeliveryWilayas)
-        ? parsed.freeDeliveryWilayas
-        : [],
+          : DEFAULT_DELIVERY_SETTINGS.defaultOfficePrice;
+
+    const baseRates = buildDefaultWilayaRates(
+      defaultHomePrice,
+      defaultOfficePrice,
+      Array.isArray(parsed.freeDeliveryWilayas) ? parsed.freeDeliveryWilayas : [],
+    );
+
+    if (parsed.wilayaRates && typeof parsed.wilayaRates === "object") {
+      for (const w of ALGERIA_WILAYAS) {
+        const saved = parsed.wilayaRates[w.code];
+        if (saved && typeof saved === "object") {
+          baseRates[w.code] = {
+            homePrice:
+              typeof saved.homePrice === "number"
+                ? Math.max(0, saved.homePrice)
+                : defaultHomePrice,
+            officePrice:
+              typeof saved.officePrice === "number"
+                ? Math.max(0, saved.officePrice)
+                : defaultOfficePrice,
+            free: Boolean(saved.free),
+          };
+        }
+      }
+    }
+
+    return {
+      defaultHomePrice,
+      defaultOfficePrice,
+      wilayaRates: baseRates,
     };
   } catch {
     return DEFAULT_DELIVERY_SETTINGS;
@@ -145,4 +204,3 @@ export function saveDeliverySettings(settings: DeliverySettings): void {
 export function formatDzd(amount: number): string {
   return `${new Intl.NumberFormat("fr-DZ").format(amount)} DA`;
 }
-

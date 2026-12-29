@@ -33,6 +33,7 @@ function Index() {
   const [contact, setContact] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [delivery, setDelivery] = useState<DeliverySettings>(DEFAULT_DELIVERY_SETTINGS);
+  const [selectedWilaya, setSelectedWilaya] = useState("16");
   useEffect(() => {
     setReady(true);
     setProducts(loadProducts());
@@ -106,19 +107,44 @@ function Index() {
             ))}
           </div>
         )}
-        <div className="mt-8 border border-border bg-card px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-          <span>
-            Livraison à domicile : <strong className="text-foreground">{formatDzd(delivery.homeDeliveryPrice)}</strong> · Au bureau : <strong className="text-foreground">{formatDzd(delivery.officeDeliveryPrice)}</strong>
-          </span>
-          {delivery.freeDeliveryWilayas.length > 0 && (
-            <span className="text-primary">
-              Livraison gratuite :{" "}
-              {delivery.freeDeliveryWilayas
-                .map((code) => ALGERIA_WILAYAS.find((w) => w.code === code)?.name ?? code)
-                .join(", ")}
-            </span>
-          )}
-        </div>
+        {(() => {
+          const rate = delivery.wilayaRates[selectedWilaya] ?? {
+            homePrice: delivery.defaultHomePrice,
+            officePrice: delivery.defaultOfficePrice,
+            free: false,
+          };
+          return (
+            <div className="mt-8 border border-border bg-card px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+              <div className="flex items-center gap-3">
+                <label htmlFor="storefront-wilaya" className="text-primary tracking-[1.5px] text-[10px]">
+                  TARIFS DE LIVRAISON
+                </label>
+                <select
+                  id="storefront-wilaya"
+                  value={selectedWilaya}
+                  onChange={(e) => setSelectedWilaya(e.target.value)}
+                  className="border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
+                >
+                  {ALGERIA_WILAYAS.map((w) => (
+                    <option key={w.code} value={w.code}>
+                      {w.code} — {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {rate.free ? (
+                <span className="text-primary font-medium">
+                  Livraison gratuite pour cette wilaya (Domicile & Bureau)
+                </span>
+              ) : (
+                <span>
+                  À domicile : <strong className="text-foreground">{formatDzd(rate.homePrice)}</strong> · Au bureau :{" "}
+                  <strong className="text-foreground">{formatDzd(rate.officePrice)}</strong>
+                </span>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       <section id="maison" className="maison"><div className="eyebrow">L’ESPRIT VELORA</div><h2>Certains portent une montre.<br /><em>D’autres portent une distinction.</em></h2><p>Nous croyons que l’élégance se trouve dans les détails.<br />Dans un geste, une allure, une seconde. Velora accompagne<br className="desktop-break" /> ceux qui font de chaque instant leur signature.</p><button className="text-button" onClick={() => setContact(true)}>Entrez dans l’univers Velora <ArrowRight size={17} /></button></section>

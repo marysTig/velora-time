@@ -18,6 +18,7 @@ import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
   ALGERIA_WILAYAS,
   DEFAULT_DELIVERY_SETTINGS,
+  buildDefaultWilayaRates,
   formatDzd,
   loadDeliverySettings,
   loadProducts,
@@ -214,23 +215,91 @@ function AdminPage() {
     }
   }
 
-  function toggleFreeWilaya(code: string) {
+  const freeWilayaCount = useMemo(
+    () =>
+      Object.values(delivery.wilayaRates).filter((rate) => rate.free).length,
+    [delivery.wilayaRates],
+  );
+
+  function updateWilayaRate(
+    code: string,
+    patch: Partial<{ homePrice: number; officePrice: number; free: boolean }>,
+  ) {
     setDelivery((prev) => {
-      const exists = prev.freeDeliveryWilayas.includes(code);
-      const nextWilayas = exists
-        ? prev.freeDeliveryWilayas.filter((c) => c !== code)
-        : [...prev.freeDeliveryWilayas, code].sort();
-      return { ...prev, freeDeliveryWilayas: nextWilayas };
+      const current = prev.wilayaRates[code] ?? {
+        homePrice: prev.defaultHomePrice,
+        officePrice: prev.defaultOfficePrice,
+        free: false,
+      };
+      return {
+        ...prev,
+        wilayaRates: {
+          ...prev.wilayaRates,
+          [code]: { ...current, ...patch },
+        },
+      };
+    });
+    setDeliverySaved(false);
+  }
+
+  function applyDefaultsToAllWilayas() {
+    const home = Math.max(0, Number(delivery.defaultHomePrice) || 0);
+    const office = Math.max(0, Number(delivery.defaultOfficePrice) || 0);
+    setDelivery((prev) => {
+      const nextRates: DeliverySettings["wilayaRates"] = {};
+      for (const w of ALGERIA_WILAYAS) {
+        const existing = prev.wilayaRates[w.code];
+        nextRates[w.code] = {
+          homePrice: home,
+          officePrice: office,
+          free: existing?.free ?? false,
+        };
+      }
+      return {
+        defaultHomePrice: home,
+        defaultOfficePrice: office,
+        wilayaRates: nextRates,
+      };
+    });
+    setDeliverySaved(false);
+  }
+
+  function setAllWilayasFree(free: boolean) {
+    setDelivery((prev) => {
+      const nextRates: DeliverySettings["wilayaRates"] = {};
+      for (const w of ALGERIA_WILAYAS) {
+        const existing = prev.wilayaRates[w.code] ?? {
+          homePrice: prev.defaultHomePrice,
+          officePrice: prev.defaultOfficePrice,
+          free: false,
+        };
+        nextRates[w.code] = { ...existing, free };
+      }
+      return { ...prev, wilayaRates: nextRates };
     });
     setDeliverySaved(false);
   }
 
   function handleSaveDelivery(e: React.FormEvent) {
     e.preventDefault();
+    const sanitizedRates = buildDefaultWilayaRates(
+      Math.max(0, Number(delivery.defaultHomePrice) || 0),
+      Math.max(0, Number(delivery.defaultOfficePrice) || 0),
+    );
+    for (const w of ALGERIA_WILAYAS) {
+      const r = delivery.wilayaRates[w.code];
+      if (r) {
+        sanitizedRates[w.code] = {
+          homePrice: Math.max(0, Number(r.homePrice) || 0),
+          officePrice: Math.max(0, Number(r.officePrice) || 0),
+          free: Boolean(r.free),
+        };
+      }
+    }
     const sanitized: DeliverySettings = {
-      homeDeliveryPrice: Math.max(0, Number(delivery.homeDeliveryPrice) || 0),
-      officeDeliveryPrice: Math.max(0, Number(delivery.officeDeliveryPrice) || 0),
-      freeDeliveryWilayas: [...delivery.freeDeliveryWilayas].sort(),
+      defaultHomePrice: Math.max(0, Number(delivery.defaultHomePrice) || 0),
+      defaultOfficePrice: Math.max(0, Number(delivery.defaultOfficePrice) || 0),
+      wilayaRates: sanitizedRates,
     };
     setDelivery(sanitized);
     saveDeliverySettings(sanitized);
@@ -475,9 +544,23 @@ function AdminPage() {
                           alt="Aperçu du produit"
                           className="mx-auto max-h-40 w-full object-cover"
                         />
-                        <p className="text-[11px] text-primary">
-                          Glissez une nouvelle image ou cliquez pour remplacer
-                        </p>
+                        <div className="flex items-center justify-center gap-4 text-[11px]">
+                          <span className="text-primary">
+                            Glissez ou cliquez pour remplacer
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setImageUrl("");
+                              if (fileInputRef.current)
+                                fileInputRef.current.value = "";
+                            }}
+                            className="text-muted-foreground hover:text-red-400"
+                          >
+                            Retirer
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex flex-col items-center gap-2 py-2">
@@ -615,28 +698,28 @@ function AdminPage() {
               </div>
             )}
 
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3 items-end border border-border bg-background p-5">
               <div>
                 <label
                   htmlFor="home-delivery"
                   className="block text-[10px] tracking-[2px] text-primary mb-2"
                 >
-                  PRIX LIVRAISON À DOMICILE (DA)
+                  TARIF PAR DÉFAUT DOMICILE (DA)
                 </label>
                 <input
                   id="home-delivery"
                   type="number"
                   min="0"
                   step="50"
-                  value={delivery.homeDeliveryPrice}
+                  value={delivery.defaultHomePrice}
                   onChange={(e) => {
                     setDelivery((prev) => ({
                       ...prev,
-                      homeDeliveryPrice: Number(e.target.value),
+                      defaultHomePrice: Number(e.target.value),
                     }));
                     setDeliverySaved(false);
                   }}
-                  className="w-full border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                  className="w-full border border-border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -645,66 +728,61 @@ function AdminPage() {
                   htmlFor="office-delivery"
                   className="block text-[10px] tracking-[2px] text-primary mb-2"
                 >
-                  PRIX LIVRAISON AU BUREAU / STOP DESK (DA)
+                  TARIF PAR DÉFAUT BUREAU (DA)
                 </label>
                 <input
                   id="office-delivery"
                   type="number"
                   min="0"
                   step="50"
-                  value={delivery.officeDeliveryPrice}
+                  value={delivery.defaultOfficePrice}
                   onChange={(e) => {
                     setDelivery((prev) => ({
                       ...prev,
-                      officeDeliveryPrice: Number(e.target.value),
+                      defaultOfficePrice: Number(e.target.value),
                     }));
                     setDeliverySaved(false);
                   }}
-                  className="w-full border border-border bg-background px-4 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
+                  className="w-full border border-border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
                 />
               </div>
+
+              <button
+                type="button"
+                onClick={applyDefaultsToAllWilayas}
+                className="outline-button justify-center py-2.5"
+              >
+                Appliquer à toutes les wilayas
+              </button>
             </div>
 
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <span className="block text-[10px] tracking-[2px] text-primary">
-                    WILAYAS AVEC LIVRAISON GRATUITE (
-                    {delivery.freeDeliveryWilayas.length} SÉLECTIONNÉE
-                    {delivery.freeDeliveryWilayas.length > 1 ? "S" : ""})
+                    TARIFS PAR WILAYA ({freeWilayaCount} GRATUITE
+                    {freeWilayaCount > 1 ? "S" : ""})
                   </span>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Cliquez sur une ou plusieurs wilayas pour y offrir la
-                    livraison gratuite.
+                    Définissez le prix à domicile et au bureau pour chaque
+                    wilaya, ou activez la livraison gratuite.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      setDelivery((prev) => ({
-                        ...prev,
-                        freeDeliveryWilayas: ALGERIA_WILAYAS.map((w) => w.code),
-                      }));
-                      setDeliverySaved(false);
-                    }}
+                    onClick={() => setAllWilayasFree(true)}
                     className="border border-border px-3 py-1.5 text-[10px] tracking-[1.5px] text-primary hover:border-primary"
                   >
-                    TOUT SÉLECTIONNER
+                    TOUT GRATUIT
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setDelivery((prev) => ({
-                        ...prev,
-                        freeDeliveryWilayas: [],
-                      }));
-                      setDeliverySaved(false);
-                    }}
+                    onClick={() => setAllWilayasFree(false)}
                     className="border border-border px-3 py-1.5 text-[10px] tracking-[1.5px] text-muted-foreground hover:text-primary"
                   >
-                    TOUT DÉSÉLECTIONNER
+                    AUCUNE GRATUITE
                   </button>
                 </div>
               </div>
@@ -724,29 +802,84 @@ function AdminPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 max-h-96 overflow-y-auto pr-1">
+              <div className="border border-border bg-background max-h-[28rem] overflow-y-auto divide-y divide-border">
+                <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2.5 text-[10px] tracking-[1.5px] text-primary bg-secondary sticky top-0 z-10">
+                  <span className="col-span-4">WILAYA</span>
+                  <span className="col-span-3">DOMICILE (DA)</span>
+                  <span className="col-span-3">BUREAU (DA)</span>
+                  <span className="col-span-2 text-right">GRATUITE</span>
+                </div>
                 {filteredWilayas.map((wilaya) => {
-                  const selected = delivery.freeDeliveryWilayas.includes(
-                    wilaya.code,
-                  );
+                  const rate = delivery.wilayaRates[wilaya.code] ?? {
+                    homePrice: delivery.defaultHomePrice,
+                    officePrice: delivery.defaultOfficePrice,
+                    free: false,
+                  };
                   return (
-                    <button
+                    <div
                       key={wilaya.code}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => toggleFreeWilaya(wilaya.code)}
-                      className={`flex items-center justify-between gap-2 border px-3 py-2.5 text-left text-xs transition-colors ${
-                        selected
-                          ? "border-primary bg-primary/15 text-primary"
-                          : "border-border bg-background text-muted-foreground hover:border-primary/50 hover:text-foreground"
-                      }`}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center px-4 py-3 text-xs"
                     >
-                      <span className="truncate">
-                        <strong className="font-medium">{wilaya.code}</strong>{" "}
+                      <div className="sm:col-span-4 font-medium text-foreground">
+                        <span className="text-primary mr-2">{wilaya.code}</span>
                         {wilaya.name}
-                      </span>
-                      {selected && <Check size={13} className="shrink-0" />}
-                    </button>
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="sm:hidden block text-[10px] text-muted-foreground mb-1">
+                          Domicile (DA)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="50"
+                          disabled={rate.free}
+                          value={rate.free ? 0 : rate.homePrice}
+                          onChange={(e) =>
+                            updateWilayaRate(wilaya.code, {
+                              homePrice: Number(e.target.value),
+                            })
+                          }
+                          aria-label={`Livraison à domicile ${wilaya.name}`}
+                          className="w-full border border-border bg-card px-3 py-1.5 text-xs text-foreground disabled:opacity-45 focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="sm:hidden block text-[10px] text-muted-foreground mb-1">
+                          Bureau (DA)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="50"
+                          disabled={rate.free}
+                          value={rate.free ? 0 : rate.officePrice}
+                          onChange={(e) =>
+                            updateWilayaRate(wilaya.code, {
+                              officePrice: Number(e.target.value),
+                            })
+                          }
+                          aria-label={`Livraison au bureau ${wilaya.name}`}
+                          className="w-full border border-border bg-card px-3 py-1.5 text-xs text-foreground disabled:opacity-45 focus:border-primary focus:outline-none"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 flex sm:justify-end">
+                        <button
+                          type="button"
+                          aria-pressed={rate.free}
+                          onClick={() =>
+                            updateWilayaRate(wilaya.code, { free: !rate.free })
+                          }
+                          className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[11px] transition-colors ${
+                            rate.free
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                          }`}
+                        >
+                          {rate.free && <Check size={12} />}
+                          {rate.free ? "Gratuite" : "Standard"}
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
