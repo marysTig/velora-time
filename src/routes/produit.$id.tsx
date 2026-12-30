@@ -110,9 +110,9 @@ function ProductLandingPage() {
         ) : (
           <div className="grid gap-10 lg:grid-cols-12 items-start">
             {/* Visuel & description produit */}
-            <div className="lg:col-span-6 space-y-6">
+            <div className="lg:col-span-7 space-y-6">
               <div className="border border-border bg-card overflow-hidden">
-                <div className="aspect-4/3 bg-black">
+                <div className="aspect-square bg-black">
                   <img
                     src={activeImageUrl}
                     alt={product.name}
@@ -166,7 +166,7 @@ function ProductLandingPage() {
             {/* Formulaire de commande */}
             <form
               onSubmit={handleSubmit}
-              className="lg:col-span-6 border border-border bg-card p-7 md:p-9 space-y-6"
+              className="lg:col-span-5 border border-border bg-card p-7 md:p-9 space-y-6"
             >
               <div>
                 <div className="eyebrow">

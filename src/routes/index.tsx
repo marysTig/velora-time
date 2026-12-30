@@ -86,7 +86,7 @@ function Index() {
               const images = getProductImages(product);
               return (
                 <article key={product.id} className="border border-border bg-card flex flex-col">
-                  <Link to="/produit/$id" params={{ id: product.id }} className="aspect-4/3 overflow-hidden bg-black block relative">
+                  <Link to="/produit/$id" params={{ id: product.id }} className="aspect-square overflow-hidden bg-black block relative">
                     <img src={images[0] || watch.url} alt={product.name} className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
                     {images.length > 1 && (
                       <span className="absolute bottom-2.5 right-2.5 border border-border bg-background/85 px-2 py-1 text-[10px] tracking-[1px] text-primary">
