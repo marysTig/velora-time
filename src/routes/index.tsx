@@ -4,12 +4,8 @@ import { ArrowUpRight, ArrowRight, Pause, Play, Menu, X, Gem, Clock3, Sparkles }
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import watch from "@/assets/velora-watch.jpg.asset.json";
 import {
-  ALGERIA_WILAYAS,
-  DEFAULT_DELIVERY_SETTINGS,
   formatDzd,
-  loadDeliverySettings,
   loadProducts,
-  type DeliverySettings,
   type Product,
 } from "@/lib/store";
 
@@ -32,12 +28,9 @@ function Index() {
   const [menu, setMenu] = useState(false);
   const [contact, setContact] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
-  const [delivery, setDelivery] = useState<DeliverySettings>(DEFAULT_DELIVERY_SETTINGS);
-  const [selectedWilaya, setSelectedWilaya] = useState("16");
   useEffect(() => {
     setReady(true);
     setProducts(loadProducts());
-    setDelivery(loadDeliverySettings());
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       void video.current?.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
     }
@@ -90,61 +83,27 @@ function Index() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {products.map((product) => (
               <article key={product.id} className="border border-border bg-card flex flex-col">
-                <div className="aspect-4/3 overflow-hidden bg-black">
-                  <img src={product.imageUrl || watch.url} alt={product.name} className="h-full w-full object-cover" loading="lazy" />
-                </div>
+                <Link to="/produit/$id" params={{ id: product.id }} className="aspect-4/3 overflow-hidden bg-black block">
+                  <img src={product.imageUrl || watch.url} alt={product.name} className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
+                </Link>
                 <div className="p-6 flex flex-col gap-3 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <h3 className="font-serif text-2xl leading-tight m-0">{product.name}</h3>
                     <span className="text-xs font-semibold text-primary shrink-0">{formatDzd(product.price)}</span>
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">{product.description}</p>
-                  <button className="outline-button mt-auto" onClick={() => setContact(true)}>
-                    Découvrir cette montre <ArrowUpRight size={16} />
-                  </button>
+                  <Link
+                    to="/produit/$id"
+                    params={{ id: product.id }}
+                    className="outline-button mt-auto"
+                  >
+                    Voir le produit <ArrowUpRight size={16} />
+                  </Link>
                 </div>
               </article>
             ))}
           </div>
         )}
-        {(() => {
-          const rate = delivery.wilayaRates[selectedWilaya] ?? {
-            homePrice: delivery.defaultHomePrice,
-            officePrice: delivery.defaultOfficePrice,
-            free: false,
-          };
-          return (
-            <div className="mt-8 border border-border bg-card px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-              <div className="flex items-center gap-3">
-                <label htmlFor="storefront-wilaya" className="text-primary tracking-[1.5px] text-[10px]">
-                  TARIFS DE LIVRAISON
-                </label>
-                <select
-                  id="storefront-wilaya"
-                  value={selectedWilaya}
-                  onChange={(e) => setSelectedWilaya(e.target.value)}
-                  className="border border-border bg-background px-3 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                >
-                  {ALGERIA_WILAYAS.map((w) => (
-                    <option key={w.code} value={w.code}>
-                      {w.code} — {w.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {rate.free ? (
-                <span className="text-primary font-medium">
-                  Livraison gratuite pour cette wilaya (Domicile & Bureau)
-                </span>
-              ) : (
-                <span>
-                  À domicile : <strong className="text-foreground">{formatDzd(rate.homePrice)}</strong> · Au bureau :{" "}
-                  <strong className="text-foreground">{formatDzd(rate.officePrice)}</strong>
-                </span>
-              )}
-            </div>
-          );
-        })()}
       </section>
 
       <section id="maison" className="maison"><div className="eyebrow">L’ESPRIT VELORA</div><h2>Certains portent une montre.<br /><em>D’autres portent une distinction.</em></h2><p>Nous croyons que l’élégance se trouve dans les détails.<br />Dans un geste, une allure, une seconde. Velora accompagne<br className="desktop-break" /> ceux qui font de chaque instant leur signature.</p><button className="text-button" onClick={() => setContact(true)}>Entrez dans l’univers Velora <ArrowRight size={17} /></button></section>
