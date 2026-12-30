@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -9,22 +9,15 @@ import {
   LogOut,
   PackagePlus,
   Pencil,
-  Search,
   Trash2,
-  Truck,
   X,
 } from "lucide-react";
 import { uploadToCloudinary } from "@/lib/cloudinary";
 import {
-  ALGERIA_WILAYAS,
-  DEFAULT_DELIVERY_SETTINGS,
-  buildDefaultWilayaRates,
   formatDzd,
-  loadDeliverySettings,
+  getProductImages,
   loadProducts,
-  saveDeliverySettings,
   saveProducts,
-  type DeliverySettings,
   type Product,
 } from "@/lib/store";
 
@@ -55,19 +48,13 @@ function AdminPage() {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [imageUrlInput, setImageUrlInput] = useState("");
   const [imageDragging, setImageDragging] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [productNotice, setProductNotice] = useState<string | null>(null);
-
-  // Delivery state
-  const [delivery, setDelivery] = useState<DeliverySettings>(
-    DEFAULT_DELIVERY_SETTINGS,
-  );
-  const [wilayaSearch, setWilayaSearch] = useState("");
-  const [deliverySaved, setDeliverySaved] = useState(false);
 
   useEffect(() => {
     try {
@@ -78,16 +65,7 @@ function AdminPage() {
       // Ignore storage errors
     }
     setProducts(loadProducts());
-    setDelivery(loadDeliverySettings());
   }, []);
-
-  const filteredWilayas = useMemo(() => {
-    const q = wilayaSearch.trim().toLowerCase();
-    if (!q) return ALGERIA_WILAYAS;
-    return ALGERIA_WILAYAS.filter(
-      (w) => w.code.includes(q) || w.name.toLowerCase().includes(q),
-    );
-  }, [wilayaSearch]);
 
   function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
@@ -119,24 +97,31 @@ function AdminPage() {
     setName("");
     setPrice("");
     setDescription("");
-    setImageUrl("");
+    setImageUrls([]);
+    setImageUrlInput("");
     setImageError(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
   async function handleProductImageFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
-    const file = Array.from(fileList).find((f) => f.type.startsWith("image/"));
-    if (!file) {
-      setImageError("Veuillez sélectionner un fichier image.");
+    const files = Array.from(fileList).filter((f) =>
+      f.type.startsWith("image/"),
+    );
+    if (files.length === 0) {
+      setImageError("Veuillez sélectionner uniquement des fichiers image.");
       return;
     }
 
     setImageError(null);
     setImageUploading(true);
     try {
-      const uploaded = await uploadToCloudinary(file);
-      setImageUrl(uploaded.secureUrl);
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const uploaded = await uploadToCloudinary(file);
+        uploadedUrls.push(uploaded.secureUrl);
+      }
+      setImageUrls((prev) => [...prev, ...uploadedUrls]);
     } catch (err) {
       setImageError(
         err instanceof Error
@@ -149,12 +134,26 @@ function AdminPage() {
     }
   }
 
+  function addManualImageUrl() {
+    const trimmed = imageUrlInput.trim();
+    if (!trimmed) return;
+    setImageUrls((prev) => [...prev, trimmed]);
+    setImageUrlInput("");
+  }
+
+  function removeProductImageAt(index: number) {
+    setImageUrls((prev) => prev.filter((_, i) => i !== index));
+  }
+
   function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
     const trimmedName = name.trim();
     const numericPrice = Number(price);
     const trimmedDescription = description.trim();
-    const trimmedImage = imageUrl.trim();
+    const pendingManual = imageUrlInput.trim();
+    const finalImages = pendingManual
+      ? [...imageUrls, pendingManual]
+      : [...imageUrls];
 
     if (!trimmedName || !Number.isFinite(numericPrice) || numericPrice < 0 || !trimmedDescription) {
       return;
@@ -168,7 +167,8 @@ function AdminPage() {
               name: trimmedName,
               price: numericPrice,
               description: trimmedDescription,
-              imageUrl: trimmedImage || undefined,
+              imageUrl: finalImages[0],
+              imageUrls: finalImages,
             }
           : p,
       );
@@ -184,7 +184,8 @@ function AdminPage() {
         name: trimmedName,
         price: numericPrice,
         description: trimmedDescription,
-        imageUrl: trimmedImage || undefined,
+        imageUrl: finalImages[0],
+        imageUrls: finalImages,
         createdAt: new Date().toISOString(),
       };
       const next = [newProduct, ...products];
@@ -202,7 +203,8 @@ function AdminPage() {
     setName(product.name);
     setPrice(String(product.price));
     setDescription(product.description);
-    setImageUrl(product.imageUrl ?? "");
+    setImageUrls(getProductImages(product));
+    setImageUrlInput("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -213,98 +215,6 @@ function AdminPage() {
     if (editingId === id) {
       resetProductForm();
     }
-  }
-
-  const freeWilayaCount = useMemo(
-    () =>
-      Object.values(delivery.wilayaRates).filter((rate) => rate.free).length,
-    [delivery.wilayaRates],
-  );
-
-  function updateWilayaRate(
-    code: string,
-    patch: Partial<{ homePrice: number; officePrice: number; free: boolean }>,
-  ) {
-    setDelivery((prev) => {
-      const current = prev.wilayaRates[code] ?? {
-        homePrice: prev.defaultHomePrice,
-        officePrice: prev.defaultOfficePrice,
-        free: false,
-      };
-      return {
-        ...prev,
-        wilayaRates: {
-          ...prev.wilayaRates,
-          [code]: { ...current, ...patch },
-        },
-      };
-    });
-    setDeliverySaved(false);
-  }
-
-  function applyDefaultsToAllWilayas() {
-    const home = Math.max(0, Number(delivery.defaultHomePrice) || 0);
-    const office = Math.max(0, Number(delivery.defaultOfficePrice) || 0);
-    setDelivery((prev) => {
-      const nextRates: DeliverySettings["wilayaRates"] = {};
-      for (const w of ALGERIA_WILAYAS) {
-        const existing = prev.wilayaRates[w.code];
-        nextRates[w.code] = {
-          homePrice: home,
-          officePrice: office,
-          free: existing?.free ?? false,
-        };
-      }
-      return {
-        defaultHomePrice: home,
-        defaultOfficePrice: office,
-        wilayaRates: nextRates,
-      };
-    });
-    setDeliverySaved(false);
-  }
-
-  function setAllWilayasFree(free: boolean) {
-    setDelivery((prev) => {
-      const nextRates: DeliverySettings["wilayaRates"] = {};
-      for (const w of ALGERIA_WILAYAS) {
-        const existing = prev.wilayaRates[w.code] ?? {
-          homePrice: prev.defaultHomePrice,
-          officePrice: prev.defaultOfficePrice,
-          free: false,
-        };
-        nextRates[w.code] = { ...existing, free };
-      }
-      return { ...prev, wilayaRates: nextRates };
-    });
-    setDeliverySaved(false);
-  }
-
-  function handleSaveDelivery(e: React.FormEvent) {
-    e.preventDefault();
-    const sanitizedRates = buildDefaultWilayaRates(
-      Math.max(0, Number(delivery.defaultHomePrice) || 0),
-      Math.max(0, Number(delivery.defaultOfficePrice) || 0),
-    );
-    for (const w of ALGERIA_WILAYAS) {
-      const r = delivery.wilayaRates[w.code];
-      if (r) {
-        sanitizedRates[w.code] = {
-          homePrice: Math.max(0, Number(r.homePrice) || 0),
-          officePrice: Math.max(0, Number(r.officePrice) || 0),
-          free: Boolean(r.free),
-        };
-      }
-    }
-    const sanitized: DeliverySettings = {
-      defaultHomePrice: Math.max(0, Number(delivery.defaultHomePrice) || 0),
-      defaultOfficePrice: Math.max(0, Number(delivery.defaultOfficePrice) || 0),
-      wilayaRates: sanitizedRates,
-    };
-    setDelivery(sanitized);
-    saveDeliverySettings(sanitized);
-    setDeliverySaved(true);
-    setTimeout(() => setDeliverySaved(false), 2500);
   }
 
   return (
@@ -347,8 +257,7 @@ function AdminPage() {
               Connexion <em>Admin</em>
             </h1>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Entrez le code d’accès pour gérer les produits et les tarifs de
-              livraison.
+              Entrez le code d’accès pour gérer les produits de la boutique.
             </p>
 
             <div className="mt-6">
@@ -495,7 +404,7 @@ function AdminPage() {
                     htmlFor="product-image"
                     className="block text-[10px] tracking-[2px] text-primary mb-2"
                   >
-                    IMAGE DU PRODUIT (GLISSER-DÉPOSER OU URL)
+                    PHOTOS DU PRODUIT ({imageUrls.length})
                   </label>
                   <div
                     role="button"
@@ -532,67 +441,79 @@ function AdminPage() {
                       ref={fileInputRef}
                       type="file"
                       accept="image/*"
+                      multiple
                       className="hidden"
                       onChange={(e) =>
                         void handleProductImageFiles(e.target.files)
                       }
                     />
-                    {imageUrl ? (
-                      <div className="space-y-2">
-                        <img
-                          src={imageUrl}
-                          alt="Aperçu du produit"
-                          className="mx-auto max-h-40 w-full object-cover"
+                    <div className="flex flex-col items-center gap-2 py-2">
+                      {imageUploading ? (
+                        <Loader2
+                          size={20}
+                          className="animate-spin text-primary"
                         />
-                        <div className="flex items-center justify-center gap-4 text-[11px]">
-                          <span className="text-primary">
-                            Glissez ou cliquez pour remplacer
-                          </span>
+                      ) : (
+                        <ImagePlus size={20} className="text-primary" />
+                      )}
+                      <span className="text-xs text-foreground">
+                        {imageUploading
+                          ? "Envoi vers Cloudinary…"
+                          : "Glissez une ou plusieurs photos ici, ou cliquez pour choisir"}
+                      </span>
+                    </div>
+                  </div>
+                  {imageUrls.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2 mb-3">
+                      {imageUrls.map((url, idx) => (
+                        <div
+                          key={`${url}-${idx}`}
+                          className="relative border border-border bg-black aspect-square overflow-hidden"
+                        >
+                          <img
+                            src={url}
+                            alt={`Photo ${idx + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                          {idx === 0 && (
+                            <span className="absolute bottom-1 left-1 bg-background/85 px-1.5 py-0.5 text-[9px] text-primary">
+                              Principale
+                            </span>
+                          )}
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setImageUrl("");
-                              if (fileInputRef.current)
-                                fileInputRef.current.value = "";
-                            }}
-                            className="text-muted-foreground hover:text-red-400"
+                            onClick={() => removeProductImageAt(idx)}
+                            aria-label={`Retirer la photo ${idx + 1}`}
+                            className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center bg-background/85 text-foreground hover:text-red-400"
                           >
-                            Retirer
+                            <X size={12} />
                           </button>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center gap-2 py-2">
-                        {imageUploading ? (
-                          <Loader2
-                            size={20}
-                            className="animate-spin text-primary"
-                          />
-                        ) : (
-                          <ImagePlus size={20} className="text-primary" />
-                        )}
-                        <span className="text-xs text-foreground">
-                          {imageUploading
-                            ? "Envoi vers Cloudinary…"
-                            : "Glissez une image ici ou cliquez pour choisir"}
-                        </span>
-                      </div>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                   {imageError && (
                     <p role="alert" className="mb-2 text-xs text-red-400">
                       {imageError}
                     </p>
                   )}
-                  <input
-                    id="product-image"
-                    type="url"
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://res.cloudinary.com/..."
-                    className="w-full border border-border bg-background px-3.5 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      id="product-image"
+                      type="url"
+                      value={imageUrlInput}
+                      onChange={(e) => setImageUrlInput(e.target.value)}
+                      placeholder="Ou coller une URL (https://res.cloudinary.com/...)"
+                      className="w-full border border-border bg-background px-3.5 py-2 text-xs text-foreground focus:border-primary focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={addManualImageUrl}
+                      className="border border-border px-3 py-2 text-[10px] tracking-[1px] text-primary hover:border-primary shrink-0"
+                    >
+                      AJOUTER
+                    </button>
+                  </div>
                 </div>
 
                 <button type="submit" className="gold-button w-full">
@@ -621,20 +542,27 @@ function AdminPage() {
                   </div>
                 ) : (
                   <div className="grid gap-4 sm:grid-cols-2">
-                    {products.map((product) => (
-                      <article
-                        key={product.id}
-                        className="border border-border bg-card flex flex-col"
-                      >
-                        {product.imageUrl && (
-                          <div className="aspect-4/3 overflow-hidden bg-black">
-                            <img
-                              src={product.imageUrl}
-                              alt={product.name}
-                              className="h-full w-full object-cover"
-                            />
-                          </div>
-                        )}
+                    {products.map((product) => {
+                      const images = getProductImages(product);
+                      return (
+                        <article
+                          key={product.id}
+                          className="border border-border bg-card flex flex-col"
+                        >
+                          {images[0] && (
+                            <div className="aspect-4/3 overflow-hidden bg-black relative">
+                              <img
+                                src={images[0]}
+                                alt={product.name}
+                                className="h-full w-full object-cover"
+                              />
+                              {images.length > 1 && (
+                                <span className="absolute bottom-2 right-2 border border-border bg-background/85 px-2 py-0.5 text-[10px] text-primary">
+                                  {images.length} photos
+                                </span>
+                              )}
+                            </div>
+                          )}
                         <div className="p-5 flex-1 flex flex-col gap-2">
                           <div className="flex items-start justify-between gap-3">
                             <h3 className="font-serif text-2xl leading-tight m-0">
@@ -665,226 +593,13 @@ function AdminPage() {
                           </div>
                         </div>
                       </article>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
             </div>
           </div>
-
-          {/* Section Livraison */}
-          <form
-            onSubmit={handleSaveDelivery}
-            className="border border-border bg-card p-8 md:p-10 space-y-8"
-          >
-            <div className="flex flex-wrap items-end justify-between gap-6 border-b border-border pb-6">
-              <div>
-                <div className="eyebrow">
-                  <span /> TARIFS & WILAYAS
-                </div>
-                <h2 className="mt-3 font-serif text-4xl">
-                  Livraison <em>& gratuité.</em>
-                </h2>
-              </div>
-              <button type="submit" className="gold-button">
-                Enregistrer les tarifs <Truck size={16} />
-              </button>
-            </div>
-
-            {deliverySaved && (
-              <div className="border border-primary/40 bg-secondary px-4 py-3 text-xs text-primary flex items-center gap-2">
-                <Check size={15} /> Tarifs de livraison et wilayas gratuites
-                enregistrés.
-              </div>
-            )}
-
-            <div className="grid gap-4 sm:grid-cols-3 items-end border border-border bg-background p-5">
-              <div>
-                <label
-                  htmlFor="home-delivery"
-                  className="block text-[10px] tracking-[2px] text-primary mb-2"
-                >
-                  TARIF PAR DÉFAUT DOMICILE (DA)
-                </label>
-                <input
-                  id="home-delivery"
-                  type="number"
-                  min="0"
-                  step="50"
-                  value={delivery.defaultHomePrice}
-                  onChange={(e) => {
-                    setDelivery((prev) => ({
-                      ...prev,
-                      defaultHomePrice: Number(e.target.value),
-                    }));
-                    setDeliverySaved(false);
-                  }}
-                  className="w-full border border-border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="office-delivery"
-                  className="block text-[10px] tracking-[2px] text-primary mb-2"
-                >
-                  TARIF PAR DÉFAUT BUREAU (DA)
-                </label>
-                <input
-                  id="office-delivery"
-                  type="number"
-                  min="0"
-                  step="50"
-                  value={delivery.defaultOfficePrice}
-                  onChange={(e) => {
-                    setDelivery((prev) => ({
-                      ...prev,
-                      defaultOfficePrice: Number(e.target.value),
-                    }));
-                    setDeliverySaved(false);
-                  }}
-                  className="w-full border border-border bg-card px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={applyDefaultsToAllWilayas}
-                className="outline-button justify-center py-2.5"
-              >
-                Appliquer à toutes les wilayas
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <span className="block text-[10px] tracking-[2px] text-primary">
-                    TARIFS PAR WILAYA ({freeWilayaCount} GRATUITE
-                    {freeWilayaCount > 1 ? "S" : ""})
-                  </span>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Définissez le prix à domicile et au bureau pour chaque
-                    wilaya, ou activez la livraison gratuite.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setAllWilayasFree(true)}
-                    className="border border-border px-3 py-1.5 text-[10px] tracking-[1.5px] text-primary hover:border-primary"
-                  >
-                    TOUT GRATUIT
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAllWilayasFree(false)}
-                    className="border border-border px-3 py-1.5 text-[10px] tracking-[1.5px] text-muted-foreground hover:text-primary"
-                  >
-                    AUCUNE GRATUITE
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative max-w-sm">
-                <Search
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                />
-                <input
-                  type="text"
-                  value={wilayaSearch}
-                  onChange={(e) => setWilayaSearch(e.target.value)}
-                  placeholder="Rechercher une wilaya (ex: 16 ou Alger)..."
-                  aria-label="Rechercher une wilaya"
-                  className="w-full border border-border bg-background pl-9 pr-4 py-2.5 text-xs text-foreground focus:border-primary focus:outline-none"
-                />
-              </div>
-
-              <div className="border border-border bg-background max-h-[28rem] overflow-y-auto divide-y divide-border">
-                <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2.5 text-[10px] tracking-[1.5px] text-primary bg-secondary sticky top-0 z-10">
-                  <span className="col-span-4">WILAYA</span>
-                  <span className="col-span-3">DOMICILE (DA)</span>
-                  <span className="col-span-3">BUREAU (DA)</span>
-                  <span className="col-span-2 text-right">GRATUITE</span>
-                </div>
-                {filteredWilayas.map((wilaya) => {
-                  const rate = delivery.wilayaRates[wilaya.code] ?? {
-                    homePrice: delivery.defaultHomePrice,
-                    officePrice: delivery.defaultOfficePrice,
-                    free: false,
-                  };
-                  return (
-                    <div
-                      key={wilaya.code}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center px-4 py-3 text-xs"
-                    >
-                      <div className="sm:col-span-4 font-medium text-foreground">
-                        <span className="text-primary mr-2">{wilaya.code}</span>
-                        {wilaya.name}
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="sm:hidden block text-[10px] text-muted-foreground mb-1">
-                          Domicile (DA)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="50"
-                          disabled={rate.free}
-                          value={rate.free ? 0 : rate.homePrice}
-                          onChange={(e) =>
-                            updateWilayaRate(wilaya.code, {
-                              homePrice: Number(e.target.value),
-                            })
-                          }
-                          aria-label={`Livraison à domicile ${wilaya.name}`}
-                          className="w-full border border-border bg-card px-3 py-1.5 text-xs text-foreground disabled:opacity-45 focus:border-primary focus:outline-none"
-                        />
-                      </div>
-                      <div className="sm:col-span-3">
-                        <label className="sm:hidden block text-[10px] text-muted-foreground mb-1">
-                          Bureau (DA)
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="50"
-                          disabled={rate.free}
-                          value={rate.free ? 0 : rate.officePrice}
-                          onChange={(e) =>
-                            updateWilayaRate(wilaya.code, {
-                              officePrice: Number(e.target.value),
-                            })
-                          }
-                          aria-label={`Livraison au bureau ${wilaya.name}`}
-                          className="w-full border border-border bg-card px-3 py-1.5 text-xs text-foreground disabled:opacity-45 focus:border-primary focus:outline-none"
-                        />
-                      </div>
-                      <div className="sm:col-span-2 flex sm:justify-end">
-                        <button
-                          type="button"
-                          aria-pressed={rate.free}
-                          onClick={() =>
-                            updateWilayaRate(wilaya.code, { free: !rate.free })
-                          }
-                          className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-[11px] transition-colors ${
-                            rate.free
-                              ? "border-primary bg-primary/15 text-primary"
-                              : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
-                          }`}
-                        >
-                          {rate.free && <Check size={12} />}
-                          {rate.free ? "Gratuite" : "Standard"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </form>
         </section>
       )}
 

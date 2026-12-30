@@ -1,16 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Building2, Home, Info } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Building2, Check, Home, Info } from "lucide-react";
 import watch from "@/assets/velora-watch.jpg.asset.json";
 import {
   ALGERIA_WILAYAS,
-  DEFAULT_DELIVERY_SETTINGS,
   formatDzd,
-  loadDeliverySettings,
+  getProductImages,
   loadProducts,
-  type DeliverySettings,
   type Product,
 } from "@/lib/store";
+
+const HOME_DELIVERY_FEE = 400;
 
 export const Route = createFileRoute("/produit/$id")({
   head: () => ({
@@ -29,41 +29,42 @@ function ProductLandingPage() {
   const { id } = Route.useParams();
   const [loaded, setLoaded] = useState(false);
   const [product, setProduct] = useState<Product | null>(null);
-  const [delivery, setDelivery] = useState<DeliverySettings>(
-    DEFAULT_DELIVERY_SETTINGS,
-  );
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
 
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [wilayaCode, setWilayaCode] = useState("16");
+  const [wilayaCode, setWilayaCode] = useState("");
   const [commune, setCommune] = useState("");
-  const [deliveryMode, setDeliveryMode] = useState<"home" | "office">("home");
+  const [deliveryMode, setDeliveryMode] = useState<"" | "home" | "office">("");
+  const [formError, setFormError] = useState<string | null>(null);
   const [submittedNotice, setSubmittedNotice] = useState(false);
 
   useEffect(() => {
     const items = loadProducts();
     setProduct(items.find((item) => item.id === id) ?? null);
-    setDelivery(loadDeliverySettings());
+    setActiveImageIndex(0);
     setLoaded(true);
   }, [id]);
 
-  const wilayaRate = delivery.wilayaRates[wilayaCode] ?? {
-    homePrice: delivery.defaultHomePrice,
-    officePrice: delivery.defaultOfficePrice,
-    free: false,
-  };
+  const productImages = product ? getProductImages(product) : [];
+  const activeImageUrl =
+    productImages[activeImageIndex] || productImages[0] || watch.url;
 
-  const deliveryFee = wilayaRate.free
-    ? 0
-    : deliveryMode === "home"
-      ? wilayaRate.homePrice
-      : wilayaRate.officePrice;
+  const deliveryFee = deliveryMode === "home" ? HOME_DELIVERY_FEE : 0;
 
   const selectedWilayaName =
-    ALGERIA_WILAYAS.find((w) => w.code === wilayaCode)?.name ?? wilayaCode;
+    ALGERIA_WILAYAS.find((w) => w.code === wilayaCode)?.name ?? "";
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!fullName.trim() || !phone.trim() || !wilayaCode || !deliveryMode) {
+      setFormError(
+        "Veuillez renseigner votre nom, numéro, wilaya et choisir un mode de livraison.",
+      );
+      setSubmittedNotice(false);
+      return;
+    }
+    setFormError(null);
     setSubmittedNotice(true);
   }
 
@@ -113,12 +114,36 @@ function ProductLandingPage() {
               <div className="border border-border bg-card overflow-hidden">
                 <div className="aspect-4/3 bg-black">
                   <img
-                    src={product.imageUrl || watch.url}
+                    src={activeImageUrl}
                     alt={product.name}
                     className="h-full w-full object-cover"
                   />
                 </div>
               </div>
+
+              {productImages.length > 1 && (
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-3">
+                  {productImages.map((imgUrl, idx) => (
+                    <button
+                      key={`${imgUrl}-${idx}`}
+                      type="button"
+                      onClick={() => setActiveImageIndex(idx)}
+                      aria-label={`Afficher la photo ${idx + 1}`}
+                      className={`aspect-square overflow-hidden border bg-black transition-colors ${
+                        idx === activeImageIndex
+                          ? "border-primary"
+                          : "border-border opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`${product.name} ${idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="space-y-4">
                 <div className="eyebrow">
@@ -151,8 +176,9 @@ function ProductLandingPage() {
                   Commander <em>cette montre.</em>
                 </h2>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Renseignez vos coordonnées pour calculer automatiquement les
-                  frais de livraison selon votre wilaya.
+                  Renseignez vos coordonnées et choisissez votre mode de
+                  livraison (gratuite au bureau, {formatDzd(HOME_DELIVERY_FEE)} à
+                  domicile).
                 </p>
               </div>
 
@@ -204,17 +230,22 @@ function ProductLandingPage() {
                     htmlFor="order-wilaya"
                     className="block text-[10px] tracking-[2px] text-primary mb-2"
                   >
-                    WILAYA DE LIVRAISON
+                    WILAYA DE LIVRAISON *
                   </label>
                   <select
                     id="order-wilaya"
+                    required
                     value={wilayaCode}
                     onChange={(e) => {
                       setWilayaCode(e.target.value);
+                      if (formError) setFormError(null);
                       if (submittedNotice) setSubmittedNotice(false);
                     }}
                     className="w-full border border-border bg-background px-3.5 py-3 text-sm text-foreground focus:border-primary focus:outline-none"
                   >
+                    <option value="" disabled>
+                      Choisir une wilaya…
+                    </option>
                     {ALGERIA_WILAYAS.map((w) => (
                       <option key={w.code} value={w.code}>
                         {w.code} — {w.name}
@@ -247,13 +278,16 @@ function ProductLandingPage() {
 
               <div>
                 <span className="block text-[10px] tracking-[2px] text-primary mb-2">
-                  MODE DE LIVRAISON
+                  MODE DE LIVRAISON *
                 </span>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
                     aria-pressed={deliveryMode === "home"}
-                    onClick={() => setDeliveryMode("home")}
+                    onClick={() => {
+                      setDeliveryMode("home");
+                      if (formError) setFormError(null);
+                    }}
                     className={`border p-4 text-left transition-colors ${
                       deliveryMode === "home"
                         ? "border-primary bg-primary/10"
@@ -261,13 +295,21 @@ function ProductLandingPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-medium text-foreground">
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-4 w-4 items-center justify-center border transition-colors ${
+                            deliveryMode === "home"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card"
+                          }`}
+                        >
+                          {deliveryMode === "home" && <Check size={11} />}
+                        </span>
                         <Home size={14} className="text-primary" /> À domicile
                       </span>
                       <span className="text-primary">
-                        {wilayaRate.free
-                          ? "Gratuit"
-                          : formatDzd(wilayaRate.homePrice)}
+                        {formatDzd(HOME_DELIVERY_FEE)}
                       </span>
                     </div>
                   </button>
@@ -275,7 +317,10 @@ function ProductLandingPage() {
                   <button
                     type="button"
                     aria-pressed={deliveryMode === "office"}
-                    onClick={() => setDeliveryMode("office")}
+                    onClick={() => {
+                      setDeliveryMode("office");
+                      if (formError) setFormError(null);
+                    }}
                     className={`border p-4 text-left transition-colors ${
                       deliveryMode === "office"
                         ? "border-primary bg-primary/10"
@@ -283,15 +328,21 @@ function ProductLandingPage() {
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-medium text-foreground">
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-4 w-4 items-center justify-center border transition-colors ${
+                            deliveryMode === "office"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-card"
+                          }`}
+                        >
+                          {deliveryMode === "office" && <Check size={11} />}
+                        </span>
                         <Building2 size={14} className="text-primary" /> Au
                         bureau
                       </span>
-                      <span className="text-primary">
-                        {wilayaRate.free
-                          ? "Gratuit"
-                          : formatDzd(wilayaRate.officePrice)}
-                      </span>
+                      <span className="text-primary">Gratuite</span>
                     </div>
                   </button>
                 </div>
@@ -307,20 +358,32 @@ function ProductLandingPage() {
                 </div>
                 <div className="flex items-center justify-between text-muted-foreground">
                   <span>
-                    Livraison ({deliveryMode === "home" ? "Domicile" : "Bureau"}{" "}
-                    · {selectedWilayaName})
+                    Livraison
+                    {deliveryMode
+                      ? ` (${deliveryMode === "home" ? "Domicile" : "Bureau"}${selectedWilayaName ? ` · ${selectedWilayaName}` : ""})`
+                      : ""}
                   </span>
                   <span className="text-primary">
-                    {deliveryFee === 0 ? "Gratuit" : formatDzd(deliveryFee)}
+                    {!deliveryMode
+                      ? "À sélectionner"
+                      : deliveryFee === 0
+                        ? "Gratuite"
+                        : formatDzd(deliveryFee)}
                   </span>
                 </div>
                 <div className="border-t border-border pt-3 flex items-center justify-between text-sm font-semibold">
-                  <span className="text-foreground">Total estimé</span>
+                  <span className="text-foreground">Total</span>
                   <span className="text-primary text-base">
                     {formatDzd(product.price + deliveryFee)}
                   </span>
                 </div>
               </div>
+
+              {formError && (
+                <p role="alert" className="text-xs text-red-400">
+                  {formError}
+                </p>
+              )}
 
               {submittedNotice && (
                 <div

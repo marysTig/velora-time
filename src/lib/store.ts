@@ -9,7 +9,15 @@ export interface Product {
   price: number;
   description: string;
   imageUrl?: string;
+  imageUrls?: string[];
   createdAt: string;
+}
+
+export function getProductImages(product: Product): string[] {
+  if (Array.isArray(product.imageUrls) && product.imageUrls.length > 0) {
+    return product.imageUrls;
+  }
+  return product.imageUrl ? [product.imageUrl] : [];
 }
 
 export interface WilayaDeliveryRate {

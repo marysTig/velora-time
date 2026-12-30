@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import watch from "@/assets/velora-watch.jpg.asset.json";
 import {
   formatDzd,
+  getProductImages,
   loadProducts,
   type Product,
 } from "@/lib/store";
@@ -81,27 +82,35 @@ function Index() {
           </div>
         ) : (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {products.map((product) => (
-              <article key={product.id} className="border border-border bg-card flex flex-col">
-                <Link to="/produit/$id" params={{ id: product.id }} className="aspect-4/3 overflow-hidden bg-black block">
-                  <img src={product.imageUrl || watch.url} alt={product.name} className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
-                </Link>
-                <div className="p-6 flex flex-col gap-3 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="font-serif text-2xl leading-tight m-0">{product.name}</h3>
-                    <span className="text-xs font-semibold text-primary shrink-0">{formatDzd(product.price)}</span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{product.description}</p>
-                  <Link
-                    to="/produit/$id"
-                    params={{ id: product.id }}
-                    className="outline-button mt-auto"
-                  >
-                    Voir le produit <ArrowUpRight size={16} />
+            {products.map((product) => {
+              const images = getProductImages(product);
+              return (
+                <article key={product.id} className="border border-border bg-card flex flex-col">
+                  <Link to="/produit/$id" params={{ id: product.id }} className="aspect-4/3 overflow-hidden bg-black block relative">
+                    <img src={images[0] || watch.url} alt={product.name} className="h-full w-full object-cover transition-transform duration-500 hover:scale-105" loading="lazy" />
+                    {images.length > 1 && (
+                      <span className="absolute bottom-2.5 right-2.5 border border-border bg-background/85 px-2 py-1 text-[10px] tracking-[1px] text-primary">
+                        {images.length} PHOTOS
+                      </span>
+                    )}
                   </Link>
-                </div>
-              </article>
-            ))}
+                  <div className="p-6 flex flex-col gap-3 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-serif text-2xl leading-tight m-0">{product.name}</h3>
+                      <span className="text-xs font-semibold text-primary shrink-0">{formatDzd(product.price)}</span>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{product.description}</p>
+                    <Link
+                      to="/produit/$id"
+                      params={{ id: product.id }}
+                      className="outline-button mt-auto"
+                    >
+                      Voir le produit <ArrowUpRight size={16} />
+                    </Link>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>
